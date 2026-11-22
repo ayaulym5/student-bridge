@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student Bridge — первый опыт для студентов через реальные задачи</title>
+  <meta name="description" content="Student Bridge соединяет студентов и компании Алматы через небольшие практические задачи: дизайн, программирование, маркетинг, контент." />
+  <meta property="og:title" content="Student Bridge" />
+  <meta property="og:description" content="Реальные задачи от компаний — первый опыт и портфолио для студентов." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230B1B3A'/><path d='M12 42c8-14 32-14 40 0' stroke='%235B9BFF' stroke-width='6' fill='none' stroke-linecap='round'/><path d='M12 42h40' stroke='white' stroke-width='5' stroke-linecap='round'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a href="#/" class="logo">
+        <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B1B3A"/><path d="M12 42c8-14 32-14 40 0" stroke="#5B9BFF" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M12 42h40" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+        <span>Student Bridge</span>
+      </a>
+      <nav class="nav-links" id="navLinks"></nav>
+    </div>
+  </header>
+
+  <main id="app" class="wrap"><div class="loading">Загрузка…</div></main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <span>© Student Bridge · Алматы</span>
+      <a id="supportLink" href="#" target="_blank" rel="noopener">Написать нам</a>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
