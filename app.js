@@ -75,7 +75,7 @@ function renderNav() {
   const p = state.profile;
   const here = location.hash.split("?")[0].split("/")[1] || "";
   const L = (h, t, extra = "") => `<a href="#/${h}" class="${here === h.split("/")[0] ? "on" : ""} ${extra}">${t}</a>`;
-  let html = L("tasks", "Задачи") + L("students", "Студенты");
+  let html = L("tasks", "Задачи") + L("students", "Студенты") + L("companies", "Компании");
   if (!p) html += L("login", "Войти") + `<a class="cta" href="#/signup/student">Регистрация</a>`;
   else {
     if (p.role === "company") html += L("new-task", "Разместить задачу");
@@ -103,11 +103,12 @@ const EXAMPLE_TASKS = [
 
 async function viewHome() {
   app.classList.add("flush");
-  const [{ data: stats }, { data: tasks }, { data: studs }, { data: revs }] = await Promise.all([
+  const [{ data: stats }, { data: tasks }, { data: studs }, { data: revs }, { data: cos }] = await Promise.all([
     sb.rpc("public_stats"),
     sb.from("tasks").select("*").eq("status", "open").order("created_at", { ascending: false }).limit(6),
     sb.rpc("public_students"),
     sb.rpc("latest_reviews"),
+    sb.rpc("public_companies"),
   ]);
   const s = stats || {};
   const hero = [...(tasks || []).slice(0, 3)];
@@ -186,6 +187,17 @@ async function viewHome() {
     </div>
   </section>` : ""}
 
+  ${cos?.filter((c) => c.total_tasks).length ? `
+  <section class="band">
+    <div class="wrap">
+      <div class="row between" style="margin-bottom:28px;align-items:flex-end">
+        <div class="band-head" style="margin:0"><h2>Компании на платформе</h2><p>Кто даёт студентам реальные задачи.</p></div>
+        <a class="btn line" href="#/companies">Все компании</a>
+      </div>
+      ${companyGrid(cos.filter((c) => c.total_tasks).slice(0, 6))}
+    </div>
+  </section>` : ""}
+
   ${revs?.length ? `
   <section class="band ink">
     <div class="wrap">
@@ -248,6 +260,21 @@ function taskBoard(tasks, emptyText) {
       <p class="desc">${esc((t.description || "").slice(0, 130))}${(t.description || "").length > 130 ? "…" : ""}</p>
       <div class="tk-foot"><span>${esc(t.company_name || "")}</span><span>${t.deadline ? `до ${fdate(t.deadline)}` : fdate(t.created_at)}</span></div>
       ${t.reward ? `<div class="small" style="font-weight:700">Вознаграждение: ${esc(t.reward)}</div>` : ""}
+    </a>`).join("")}</div>`;
+}
+
+function coAvatar(name, id, size = 52) {
+  return avatar(name, id, size).replace('class="av"', 'class="av co-av"');
+}
+function companyGrid(list) {
+  return `<div class="people">${list.map((c) => `
+    <a class="person" href="#/c/${c.id}">
+      <div class="top">${coAvatar(c.company_name, c.id)}<div><b>${esc(c.company_name || "Компания")}</b><div class="muted small">${esc(c.industry || "Сфера не указана")}</div></div></div>
+      ${c.about ? `<p class="small" style="margin:0">${esc(c.about.slice(0, 120))}${c.about.length > 120 ? "…" : ""}</p>` : ""}
+      <div class="row small" style="font-weight:700;margin-top:auto">
+        ${c.open_tasks ? `<span class="tag ok">${c.open_tasks} ${plural(c.open_tasks, "открытая задача", "открытые задачи", "открытых задач")}</span>` : `<span class="tag grey">Нет открытых задач</span>`}
+        ${c.completed ? `<span class="tag sun">Выполнено: ${c.completed}</span>` : ""}
+      </div>
     </a>`).join("")}</div>`;
 }
 
@@ -325,7 +352,7 @@ async function viewTask(id) {
     <article class="panel">
       <div class="row"><span class="tag">${esc(t.category)}</span>${t.status === "closed" ? tag(["Закрыта", "grey"]) : tag(["Открыта", "ok"])}</div>
       <h1 style="font-size:clamp(26px,3.4vw,38px);margin-top:14px">${esc(t.title)}</h1>
-      <div class="meta" style="margin-bottom:18px">${t.company_name ? `<span>${esc(t.company_name)}</span>` : ""}${t.deadline ? `<span>Срок: до ${fdate(t.deadline)}</span>` : ""}${t.reward ? `<span>Вознаграждение: ${esc(t.reward)}</span>` : ""}<span>Опубликовано ${fdate(t.created_at)}</span></div>
+      <div class="meta" style="margin-bottom:18px">${t.company_name ? `<a href="#/c/${t.company_id}">${esc(t.company_name)}</a>` : ""}${t.deadline ? `<span>Срок: до ${fdate(t.deadline)}</span>` : ""}${t.reward ? `<span>Вознаграждение: ${esc(t.reward)}</span>` : ""}<span>Опубликовано ${fdate(t.created_at)}</span></div>
       <p style="white-space:pre-wrap">${esc(t.description)}</p>
       <button class="btn sm line" id="shareT">Скопировать ссылку на задачу</button>
     </article>
@@ -448,6 +475,61 @@ async function viewProfile(uid) {
     ${mine ? `<a class="btn line" href="#/me?t=profile">Редактировать профиль</a>` : ""}
   </div>`;
   app.querySelector("#shareP").onclick = () => { navigator.clipboard?.writeText(location.href); toast("Ссылка на профиль скопирована"); };
+}
+
+// ---------- companies ----------
+async function viewCompanies() {
+  const { data, error } = await sb.rpc("public_companies");
+  if (error) return fail(error);
+  app.innerHTML = `<div class="page-head"><h1>Компании</h1><p class="muted">Компании, которые дают студентам реальные задачи. Откройте страницу компании, чтобы узнать, чем она занимается и какие задачи предлагает.</p></div>
+    <div class="toolbar"><label class="sr" for="q">Поиск по компаниям</label><input id="q" type="search" placeholder="Название или сфера: кофейня, IT, образование…">
+      ${!state.profile ? `<a class="btn sm sun" href="#/signup/company">Добавить свою компанию</a>` : ""}</div>
+    <div id="grid">${data?.length ? companyGrid(data) : `<div class="empty">Здесь появятся компании после регистрации. <a href="#/signup/company">Зарегистрировать компанию</a></div>`}</div>`;
+  app.querySelector("#q").oninput = (e) => {
+    const v = e.target.value.toLowerCase().trim();
+    const f = !v ? data : data.filter((c) => [c.company_name, c.industry, c.about].join(" ").toLowerCase().includes(v));
+    app.querySelector("#grid").innerHTML = f.length ? companyGrid(f) : `<div class="empty">Ничего не найдено. Попробуйте другое слово.</div>`;
+  };
+}
+
+async function viewCompany(uid) {
+  const { data: c, error } = await sb.rpc("public_company", { uid });
+  if (error) return fail(error);
+  if (!c) { app.innerHTML = `<div class="empty">Компания не найдена. <a href="#/companies">Все компании</a></div>`; return; }
+  const site = safeUrl(c.website);
+  const open = c.tasks.filter((t) => t.status === "open");
+  const closed = c.tasks.filter((t) => t.status !== "open");
+  const mine = state.profile?.id === c.id;
+  app.innerHTML = `<div class="mid stack">
+    <a href="#/companies" class="small">Все компании</a>
+    <section class="panel">
+      <div class="prof-head">${coAvatar(c.company_name, c.id, 96)}
+        <div style="flex:1;min-width:220px"><h1 style="font-size:clamp(26px,3.4vw,38px)">${esc(c.company_name)}</h1>
+          <div class="muted">${esc(c.industry || "Сфера не указана")}</div></div>
+        <div class="row">${site ? `<a class="btn" href="${esc(site)}" target="_blank" rel="noopener">Сайт компании</a>` : ""}
+          <button class="btn line" id="shareC">Скопировать ссылку</button></div>
+      </div>
+      <div class="bigstat">
+        <div><b>${open.length}</b><span>${plural(open.length, "открытая задача", "открытые задачи", "открытых задач")}</span></div>
+        <div><b>${c.completed}</b><span>${plural(c.completed, "задача выполнена", "задачи выполнено", "задач выполнено")}</span></div>
+        <div><b>${c.students}</b><span>${plural(c.students, "студент поработал", "студента поработали", "студентов поработали")}</span></div>
+        <div><b>${fdate(c.created_at)}</b><span>на платформе с</span></div>
+      </div>
+    </section>
+    <section class="panel"><h3>О компании</h3>
+      ${c.about ? `<p style="white-space:pre-wrap;margin:0">${esc(c.about)}</p>` : `<p class="muted" style="margin:0">Компания пока не добавила описание.${mine ? ` <a href="#/me?t=profile">Добавить описание</a>` : ""}</p>`}
+    </section>
+    <section><h2 style="font-size:24px;margin:8px 0 16px">Открытые задачи</h2>
+      ${open.length ? taskBoard(open) : `<div class="empty">Сейчас открытых задач нет.${mine ? ` <a href="#/new-task">Разместить задачу</a>` : ""}</div>`}
+    </section>
+    ${closed.length ? `<section class="panel"><h3>Завершённые задачи</h3><div class="list">${closed.map((t) => `<a class="item" href="#/task/${t.id}"><div><b>${esc(t.title)}</b><div class="muted small">${esc(t.category)}, ${fdate(t.created_at)}</div></div>${tag(["Закрыта", "grey"])}</a>`).join("")}</div></section>` : ""}
+    <section class="panel"><h3>Отзывы компании о студентах</h3>
+      ${c.reviews.length ? `<div class="stack">${c.reviews.map((r) => `<div class="review">${stars(r.rating, false)}<p>${esc(r.body || "Без текста")}</p><div class="muted small">О работе ${r.student_id ? `<a href="#/u/${r.student_id}">${esc(r.student_name)}</a>` : esc(r.student_name)} над задачей «${esc(r.task_title)}», ${fdate(r.created_at)}</div></div>`).join("")}</div>`
+        : `<p class="muted" style="margin:0">Отзывов пока нет. Они появятся, когда студенты выполнят задачи компании.</p>`}
+    </section>
+    ${mine ? `<a class="btn line" href="#/me?t=profile">Редактировать страницу компании</a>` : ""}
+  </div>`;
+  app.querySelector("#shareC").onclick = () => { navigator.clipboard?.writeText(location.href); toast("Ссылка на компанию скопирована"); };
 }
 
 // ---------- messages ----------
@@ -597,13 +679,13 @@ async function viewMe() {
       `<div class="list">${data.map((a) => `<div class="item"><div><a href="#/task/${a.task_id}"><b>${esc(a.task?.title)}</b></a><div class="muted small">${esc(a.task?.company_name || "")}, ${fdate(a.created_at)}</div></div><div class="row">${tag(APP_STATUS[a.status])}<a class="btn sm line" href="#/messages/${a.id}">Чат</a></div></div>`).join("")}</div>`;
   }
 
-  const needsProfile = p.role === "student" ? !p.skills : !p.contact;
+  const needsProfile = p.role === "student" ? !p.skills : !p.contact || !p.about || !p.industry;
   app.innerHTML = `<div class="mid">
     ${welcome ? `<div class="notice" style="margin-bottom:18px">Аккаунт создан. ${p.role === "student" ? "Заполните профиль — компании смотрят навыки и портфолио." : "Разместите первую задачу — это бесплатно."}</div>` : ""}
     <div class="prof-head" style="margin-bottom:20px">${avatar(p.role === "company" ? p.company_name : p.full_name, p.id, 64)}
       <div style="flex:1"><h1 style="font-size:clamp(24px,3vw,34px)">${esc(p.role === "company" ? p.company_name || p.full_name : p.full_name)}</h1>
       <div class="muted">${p.role === "company" ? "Кабинет компании" : "Кабинет студента"}, ${esc(p.email)}</div></div>
-      ${p.role === "student" ? `<a class="btn line" href="#/u/${p.id}">Мой публичный профиль</a>` : ""}
+      ${p.role === "student" ? `<a class="btn line" href="#/u/${p.id}">Мой публичный профиль</a>` : `<a class="btn line" href="#/c/${p.id}">Страница компании</a>`}
     </div>
     ${needsProfile && tab !== "profile" ? `<div class="notice" style="margin-bottom:16px">Профиль заполнен не полностью. <a href="#/me?t=profile">Заполнить профиль</a></div>` : ""}
     <div class="tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -615,9 +697,12 @@ async function viewMe() {
 function profileForm(p) {
   if (p.role === "company") return `<form class="panel" id="profileF">
     <label for="a1">Название компании</label><input id="a1" name="company_name" value="${esc(p.company_name)}" required>
+    <div class="grid2"><div><label for="a5">Сфера деятельности</label><input id="a5" name="industry" value="${esc(p.industry)}" placeholder="Кофейня, IT, образование, ритейл…"></div>
+    <div><label for="a6">Сайт или Instagram</label><input id="a6" name="website" type="url" value="${esc(p.website)}" placeholder="https://"></div></div>
     <label for="a2">Контактное лицо</label><input id="a2" name="full_name" value="${esc(p.full_name)}">
     <label for="a3">Контакт для студентов: Telegram, телефон или сайт</label><input id="a3" name="contact" value="${esc(p.contact)}">
-    <label for="a4">О компании</label><textarea id="a4" name="about">${esc(p.about)}</textarea>
+    <label for="a4">О компании: чем занимаетесь, для кого, почему студентам интересно с вами работать</label><textarea id="a4" name="about">${esc(p.about)}</textarea>
+    <p class="small muted" style="margin:8px 0 0">Название, сфера, сайт и описание видны всем на странице компании. Контакт для студентов виден только выбранным исполнителям.</p>
     <div style="height:18px"></div><button class="btn">Сохранить профиль</button></form>`;
   return `<form class="panel" id="profileF">
     <div class="grid2"><div><label for="b1">Имя и фамилия</label><input id="b1" name="full_name" value="${esc(p.full_name)}" required></div>
@@ -780,6 +865,8 @@ async function route() {
       case "task": return await viewTask(Number(parts[1]));
       case "students": return await viewStudents();
       case "u": return await viewProfile(parts[1]);
+      case "companies": return await viewCompanies();
+      case "c": return await viewCompany(parts[1]);
       case "messages": return await viewMessages(parts[1]);
       case "signup": return viewSignup(parts[1]);
       case "login": return viewLogin();
